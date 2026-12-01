@@ -205,6 +205,12 @@ async function init() {
     renderItems();
     await refreshTotals('');
     checkoutView.hidden = false;
+
+    const startCode = new URLSearchParams(window.location.search).get('code');
+    if (startCode) {
+        discountInput.value = startCode;
+        discountForm.requestSubmit();
+    }//use the same code from the cart page in case there is one
 }
 
 heading.tabIndex = -1;
