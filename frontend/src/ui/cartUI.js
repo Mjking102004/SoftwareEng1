@@ -17,6 +17,8 @@ const pageMessage = document.getElementById('cart-message');
 
 let messageTimer = null;
 let busy = false;
+let cartCode = "";
+let codeFeedback = {text: "", isError: false};
 
 // Small helper to create an element with a class and text.
 function el(tag, className, text) {
@@ -131,25 +133,69 @@ function summaryRow(label, value, className = '') {
 }
 
 async function renderSummary() {
-    const result = await getSummary();
-    summaryContainer.innerHTML = '';
-    summaryContainer.appendChild(el('h2', '', 'Order Summary'));
+    let result = await getSummary(cartCode);
+    if (!result.ok && cartCode) {
+        codeFeedback = { text: result.message, isError: true };
+        cartCode = "";
+        result = await getSummary("");
+    }
+
+    summaryContainer.innerHTML = "";
+    summaryContainer.appendChild(el("h2", "", "Order Summary"));
 
     if (!result.ok) {
-        summaryContainer.appendChild(el('p', 'cart-message is-error', result.message));
+        summaryContainer.appendChild(el("p", "cart-message is-error", result.message));
         return;
     }
     const s = result.summary;
-    const itemLabel = 'Subtotal (' + s.item_count + (s.item_count === 1 ? ' item)' : ' items)');
-    summaryContainer.appendChild(summaryRow(itemLabel, formatPrice(s.subtotal)));
-    summaryContainer.appendChild(summaryRow('Estimated tax (' + (s.tax_rate * 100).toFixed(2) + '%)', formatPrice(s.tax)));
-    summaryContainer.appendChild(summaryRow('Estimated total', formatPrice(s.total), 'summary-total'));
-    summaryContainer.appendChild(el('p', 'summary-note', 'Discount codes can be applied at checkout.'));
+    if (cartCode) codeFeedback = { text: "Code applied: " + s.discount_percent + "% off.", isError: false };
 
-    const checkout = el('a', 'checkout-button', 'Proceed to Checkout');
-    checkout.href = '/checkout';
+    const itemLabel = "Subtotal (" + s.item_count + (s.item_count === 1 ? " item)" : " items)");
+    summaryContainer.appendChild(summaryRow(itemLabel, formatPrice(s.subtotal)));
+    if (Number(s.discount) > 0) {
+        summaryContainer.appendChild(summaryRow("Discount (" + s.discount_code + ", " + s.discount_percent + "% off)", "−" + formatPrice(s.discount), "summary-discount"));
+    }
+    summaryContainer.appendChild(summaryRow("Estimated tax (" + (s.tax_rate * 100).toFixed(2) + "%)", formatPrice(s.tax)));
+    summaryContainer.appendChild(summaryRow("Estimated total", formatPrice(s.total), "summary-total"));
+    summaryContainer.appendChild(buildDiscountForm());
+
+    const checkout = el("a", "checkout-button", "Proceed to Checkout");
+    checkout.href = cartCode ? "/checkout?code=" + encodeURIComponent(cartCode) : "/checkout";
     summaryContainer.appendChild(checkout);
 }
+
+function buildDiscountForm() {
+    const form = el("form", "discount-form");
+    form.noValidate = true;
+
+    const label = el("label", "", "Discount code");
+    label.htmlFor = "cart-discount-code";
+
+    const row = el("div", "discount-row");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "cart-discount-code";
+    input.maxLength = 50;
+    input.autocomplete = "off";
+    input.value = cartCode;
+
+    const apply = el("button", "", "Apply");
+    apply.type = "submit";
+    row.append(input, apply);
+
+    const feedbackClass = codeFeedback.text ? (codeFeedback.isError ? " is-error" : " is-success") : "";
+    const feedback = el("span", "discount-feedback" + feedbackClass, codeFeedback.text);
+    feedback.setAttribute("aria-live", "polite");
+
+    form.append(label, row, feedback);
+    form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        cartCode = input.value.trim();
+        codeFeedback = { text: "", isError: false };
+        renderSummary();
+    });
+    return form;
+}//dscount code box in the cart
 
 // ---------- whole page ----------
 
